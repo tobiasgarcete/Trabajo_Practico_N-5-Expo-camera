@@ -1,22 +1,23 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import * as MediaLibrary from 'expo-media-library';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useState, useRef, useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View, Image, Alert, TextInput } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function App() {
-  const [screen, setScreen] = useState("login"); 
+  const [screen, setScreen] = useState("login");
   const [facing, setFacing] = useState('front');
   const [permission, requestPermission] = useCameraPermissions();
-  const [mediaPermission, requestMediaPermission] = MediaLibrary.usePermissions();
   const cameraRef = useRef(null);
   const [photoUri, setPhotoUri] = useState(null);
   const [loading, setLoading] = useState(false);
   const [hasFaceRegistered, setHasFaceRegistered] = useState(false);
   const [cuil, setCuil] = useState("");
 
+  // Productos
+  const [productos, setProductos] = useState([]);
+  const [scanned, setScanned] = useState(false);
+
   useEffect(() => {
-    if (!mediaPermission?.granted) requestMediaPermission();
     AsyncStorage.getItem("faceRegistered").then(value => {
       setHasFaceRegistered(value === "true");
     });
@@ -34,49 +35,26 @@ export default function App() {
     );
   }
 
+  // -------- Mock API ----------
   async function uploadPhotoToAPI(endpoint, extraData = {}) {
-    if (!cameraRef.current) return;
-
     setLoading(true);
-    const photo = await cameraRef.current.takePictureAsync({ quality: 0.7 });
-    setPhotoUri(photo.uri);
-
-    const file = {
-      uri: photo.uri,
-      name: "face.jpg",
-      type: "image/jpeg"
-    };
-
-    const formData = new FormData();
-    if (extraData.cuil) formData.append("cuil", extraData.cuil);
-    formData.append("image", file);
 
     try {
-      const res = await fetch(`https://52ve8mm1q0ra.share.zrok.io/${endpoint}`, {
-        method: "POST",
-        headers: { "skip_zrok_interstitial": "true" },
-        body: formData
-      });
+      // Simula tiempo de espera
+      await new Promise(resolve => setTimeout(resolve, 1000));
 
-      const data = await res.json();
-      console.log("API response:", data);
-
-      if (res.ok) {
-        if (endpoint === "register") {
-          await AsyncStorage.setItem("faceRegistered", "true");
-          setHasFaceRegistered(true);
-          Alert.alert(" Registro exitoso", "Tu rostro quedó registrado.");
-          setScreen("login");
-        } else if (endpoint === "recognize") {
-          Alert.alert(" Bienvenido", "Reconocimiento facial exitoso.");
-          setScreen("home");
-        }
-      } else {
-        Alert.alert(" Error", data.message || "Ocurrió un error con la API.");
+      if (endpoint === "register") {
+        await AsyncStorage.setItem("faceRegistered", "true");
+        setHasFaceRegistered(true);
+        Alert.alert("Registro exitoso ", "Tu rostro quedó registrado.");
+        setScreen("login");
+      } else if (endpoint === "recognize") {
+        Alert.alert("Bienvenido ", "Reconocimiento facial exitoso.");
+        setScreen("home");
       }
     } catch (err) {
       console.error(err);
-      Alert.alert(" Error de red", "No se pudo conectar con el servidor.");
+      Alert.alert("Error de red", "No se pudo conectar con el servidor.");
     } finally {
       setLoading(false);
     }
@@ -88,19 +66,16 @@ export default function App() {
       <View style={styles.container}>
         <Text style={styles.title}>Inicio de sesión</Text>
 
-        {/* Login */}
         <TouchableOpacity style={styles.loginButton} onPress={() => setScreen("home")}>
           <Text style={styles.loginText}>Login clásico</Text>
         </TouchableOpacity>
 
-        {/* Login facial */}
         {hasFaceRegistered && (
           <TouchableOpacity style={styles.loginButton} onPress={() => setScreen("recognizeFace")}>
             <Text style={styles.loginText}>Ingresar con rostro</Text>
           </TouchableOpacity>
         )}
 
-        {/* Ir al registro */}
         <TouchableOpacity style={[styles.loginButton, { backgroundColor: "green" }]} onPress={() => setScreen("register")}>
           <Text style={styles.loginText}>Registrarse</Text>
         </TouchableOpacity>
@@ -120,7 +95,7 @@ export default function App() {
         />
         <TouchableOpacity style={[styles.loginButton, { backgroundColor: "green" }]} onPress={() => {
           if (!cuil) {
-            Alert.alert(" Error", "Debes ingresar tu CUIL.");
+            Alert.alert("Error", "Debes ingresar tu CUIL.");
             return;
           }
           setScreen("registerFace");
@@ -138,26 +113,25 @@ export default function App() {
   if (screen === "registerFace" || screen === "recognizeFace") {
     return (
       <View style={styles.container}>
-        <CameraView style={styles.camera} facing={facing} ref={cameraRef}>
-          <View style={styles.buttonContainer}>
-            {loading ? (
-              <ActivityIndicator size="large" color="#fff" />
-            ) : (
-              <TouchableOpacity
-                style={styles.button}
-                onPress={() => {
-                  if (screen === "registerFace") {
-                    uploadPhotoToAPI("register", { cuil });
-                  } else {
-                    uploadPhotoToAPI("recognize");
-                  }
-                }}
-              >
-                <Text style={styles.text}>{screen === "registerFace" ? "📸 Registrar" : "📸 Ingresar"}</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        </CameraView>
+        <CameraView style={styles.camera} facing={facing} ref={cameraRef} />
+        <View style={styles.overlay}>
+          {loading ? (
+            <ActivityIndicator size="large" color="#fff" />
+          ) : (
+            <TouchableOpacity  
+              style={styles.button}
+              onPress={() => {
+                if (screen === "registerFace") {
+                  uploadPhotoToAPI("register", { cuil });
+                } else {
+                  uploadPhotoToAPI("recognize");
+                }
+              }}
+            >
+              <Text style={styles.text}>{screen === "registerFace" ? "Registrar" : "Ingresar"}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
     );
   }
@@ -165,24 +139,112 @@ export default function App() {
   if (screen === "home") {
     return (
       <View style={styles.container}>
-        <Text style={styles.title}>✅ Bienvenido al Panel</Text>
+        <Text style={styles.title}> Bienvenido al Panel</Text>
         {photoUri && <Image source={{ uri: photoUri }} style={styles.preview} />}
+        
+        <TouchableOpacity style={styles.loginButton} onPress={() => setScreen("productos")}>
+          <Text style={styles.loginText}>📦 Gestionar Productos</Text>
+        </TouchableOpacity>
+
         <TouchableOpacity style={styles.loginButton} onPress={() => setScreen("login")}>
           <Text style={styles.loginText}>Cerrar sesión</Text>
         </TouchableOpacity>
       </View>
     );
   }
+
+  // -------- Gestión de Productos ----------
+  if (screen === "productos") {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.title}> Gestión de Productos</Text>
+
+        <TouchableOpacity
+          style={styles.loginButton}
+          onPress={() => {
+            setScanned(false);
+            setScreen("scanner");
+          }}
+        >
+          <Text style={styles.loginText}> Escanear Producto</Text>
+        </TouchableOpacity>
+
+        {productos.length === 0 ? (
+          <Text style={{ marginTop: 20 }}>No hay productos cargados.</Text>
+        ) : (
+          productos.map((p, i) => (
+            <View key={i} style={{ flexDirection: "row", marginTop: 10 }}>
+              <TextInput
+                style={[styles.input, { flex: 1 }]}
+                value={p.nombre}
+                onChangeText={(nuevo) => {
+                  const nuevos = [...productos];
+                  nuevos[i].nombre = nuevo;
+                  setProductos(nuevos);
+                }}
+                onEndEditing={() => {
+                  Alert.alert("Modificado ", "Producto actualizado correctamente");
+                }}
+              />
+              <TouchableOpacity
+                style={[styles.loginButton, { backgroundColor: "red", marginLeft: 5 }]}
+                onPress={() => {
+                  setProductos(productos.filter((_, idx) => idx !== i));
+                  Alert.alert("Eliminado ", "Producto eliminado con éxito");
+                }}
+              >
+                <Text style={styles.loginText}>🗑️</Text>
+              </TouchableOpacity>
+            </View>
+          ))
+        )}
+
+        <TouchableOpacity style={styles.loginButton} onPress={() => setScreen("home")}>
+          <Text style={styles.loginText}>⬅ Volver</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  // -------- Scanner de Códigos ----------
+  if (screen === "scanner") {
+    return (
+      <View style={{ flex: 1 }}>
+        <CameraView
+          style={{ flex: 1 }}
+          facing="back"
+          barcodeScannerSettings={{
+            barcodeTypes: ["qr", "ean13", "ean8", "code128"],
+          }}
+          onBarcodeScanned={({ data }) => {
+            if (!scanned) {
+              setScanned(true);
+              setLoading(true);
+
+              setTimeout(() => {
+                setProductos([...productos, { codigo: data, nombre: `Producto ${productos.length + 1}` }]);
+                setLoading(false);
+                Alert.alert("Escaneo exitoso ", `Código: ${data}`);
+                setScreen("productos");
+              }, 500);
+            }
+          }}
+        />
+        <View style={styles.overlay}>
+          {loading ? <ActivityIndicator size="large" color="#fff" /> : <Text style={{ color: "white", fontSize: 18 }}>Apunte al código</Text>}
+        </View>
+      </View>
+    );
+  }
 }
 
-// -------- Estilos ----------
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f5f5f5', padding: 20 },
   message: { textAlign: 'center', paddingBottom: 10 },
   title: { fontSize: 24, fontWeight: 'bold', marginBottom: 30 },
   input: { borderWidth: 1, borderColor: "#ccc", borderRadius: 8, padding: 10, width: "100%", marginBottom: 20 },
   camera: { flex: 1, width: '100%' },
-  buttonContainer: { position: 'absolute', bottom: 30, alignSelf: 'center' },
+  overlay: { ...StyleSheet.absoluteFillObject, justifyContent: 'center', alignItems: 'center' },
   button: { padding: 20, backgroundColor: 'rgba(0,0,0,0.4)', borderRadius: 50 },
   text: { fontSize: 18, fontWeight: 'bold', color: 'white' },
   loginButton: { backgroundColor: '#1e90ff', padding: 15, borderRadius: 10, marginTop: 10, width: "100%", alignItems: "center" },
